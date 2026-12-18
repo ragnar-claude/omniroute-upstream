@@ -1,0 +1,58 @@
+name: Deployment Two OmniRoute image
+on:
+  push:
+    branches: [deployment/two-image-20261218-1327]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      TARGET: 695fd9d49ac7e52b6a147efd73620dd9c68cdd20
+      TREE: 7fa5e8421a3434c38dea4d271733ae8a05f84750
+      IMAGE: ghcr.io/ragnar-claude/omniroute-upstream:695fd9d49ac7e52b6a147efd73620dd9c68cdd20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 695fd9d49ac7e52b6a147efd73620dd9c68cdd20
+          persist-credentials: false
+      - name: Prove exact reviewed source
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+      - name: Sign in to the repository registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and publish native amd64 image
+        run: |
+          docker buildx build --platform linux/amd64 --tag "$IMAGE" \
+            --label "org.opencontainers.image.revision=$TARGET" \
+            --label "org.opencontainers.image.source=https://github.com/ragnar-claude/omniroute-upstream" \
+            --metadata-file /tmp/omniroute-build.json --push .
+      - name: Verify published manifest, platform and native library
+        run: |
+          digest="$(jq -r '."containerimage.digest"' /tmp/omniroute-build.json)"
+          test -n "$digest"
+          image_name="${IMAGE%:*}"
+          docker buildx imagetools inspect --raw "$image_name@$digest" > /tmp/omniroute-index.json
+          if jq -e '.manifests' /tmp/omniroute-index.json >/dev/null; then
+            manifest="$(jq -er '.manifests[] | select(.platform.os=="linux" and .platform.architecture=="amd64") | .digest' /tmp/omniroute-index.json)"
+          else
+            manifest="$digest"
+          fi
+          docker buildx imagetools inspect --raw "$image_name@$manifest" > /tmp/omniroute-manifest.json
+          config="$(jq -er '.config.digest' /tmp/omniroute-manifest.json)"
+          docker pull --platform linux/amd64 "$image_name@$manifest"
+          test "$(docker image inspect "$image_name@$manifest" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          test "$(docker image inspect "$image_name@$manifest" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$TARGET"
+          docker run --rm --entrypoint node "$image_name@$manifest" -e 'const v=require("/app/package.json").version; if(v!=="3.8.53")throw Error(v); const DB=require("better-sqlite3"); const db=new DB(":memory:"); if(db.prepare("select 1 as n").get().n!==1)throw Error("SQLite"); db.close(); console.log("version="+v+" SQLite OK");'
+          jq -n --arg source "$TARGET" --arg tree "$TREE" --arg image "$image_name" --arg index "$digest" --arg manifest "$manifest" --arg config "$config" '{source:$source,tree:$tree,image:$image,index_digest:$index,manifest_digest:$manifest,config_digest:$config,platform:"linux/amd64",native_sqlite:"passed",version:"3.8.53"}' > image-receipt.json
+          cat image-receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: two-omniroute-image-receipt
+          path: image-receipt.json
