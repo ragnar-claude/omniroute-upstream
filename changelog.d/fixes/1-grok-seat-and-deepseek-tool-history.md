@@ -1,0 +1,1 @@
+- **fix(routing):** Keep Grok available after an empty or unknown 403 and preserve the required assistant history fields in DeepSeek tool requests ([#1](https://github.com/ragnar-claude/omniroute-upstream/pull/1)).

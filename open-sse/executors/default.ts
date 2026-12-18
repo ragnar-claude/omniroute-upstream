@@ -1038,7 +1038,15 @@ export class DefaultExecutor extends BaseExecutor {
     // 9router#1480: native Moonshot providers 400 when a prior assistant turn lacks
     // reasoning_content. Scope to Moonshot ids, or a registry entry opting in via
     // `requiresReasoningContentEcho` (e.g. `bai`'s DeepSeek resale, #13599).
+    // Native DeepSeek requires the field on every prior assistant turn for
+    // tool requests. Real replay has already run. On a cross-provider miss
+    // use the existing blank protocol marker, leaving plain chat untouched.
+    const tools = (withDefaults as Record<string, unknown>)?.tools;
     const reasoningEcho =
+      (this.provider === "deepseek" &&
+        targetFormat === "openai" &&
+        Array.isArray(tools) &&
+        tools.length > 0) ||
       this.provider === "kimi" ||
       this.provider === "moonshot" ||
       !!getRegistryEntry(this.provider)?.requiresReasoningContentEcho;

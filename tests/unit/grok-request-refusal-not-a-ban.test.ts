@@ -37,7 +37,7 @@ test("grok-cli 403 'I can't help with that request' => REQUEST_REJECTED => no te
   }
 });
 
-test("regression guard: generic grok-cli 403 still resolves to banned", () => {
+test("an explicit Grok account suspension still resolves to banned", () => {
   const errorType = classifyProviderError(
     403,
     JSON.stringify({ error: { message: "Account suspended by administrator" } }),
@@ -48,4 +48,12 @@ test("regression guard: generic grok-cli 403 still resolves to banned", () => {
     resolveTerminalConnectionStatus(403, { permanent: false }, errorType, "grok-cli"),
     "banned"
   );
+});
+
+test("an empty or unknown Grok 403 leaves the seat available for later calls", () => {
+  for (const body of [null, "", "Unknown error", "[403]: Unknown error"]) {
+    const type = classifyProviderError(403, body, "grok-cli");
+    assert.equal(type, null);
+    assert.equal(resolveTerminalConnectionStatus(403, {}, type, "grok-cli"), null);
+  }
 });
