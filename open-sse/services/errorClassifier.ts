@@ -541,6 +541,13 @@ export function classifyProviderError(
     // the connection permanently.
     return PROVIDER_ERROR_TYPES.REQUEST_REJECTED;
   }
+  // Grok Build can send an empty 403 during refresh while other requests on
+  // the same seat succeed. Use normal fallback for this ambiguous response.
+  // Explicit account, quota and request refusals have their own classifications.
+  if (statusCode === 403 && isGrokOAuthProvider(provider)) {
+    const detail = bodyStr.trim().replace(/^\[403\]:\s*/i, "");
+    if (!detail || /^unknown error[.]?$/i.test(detail)) return null;
+  }
   if (statusCode === 403) {
     // Cloud Code / Antigravity (Gemini Code Assist) 403s are almost always a
     // RECOVERABLE project-config issue — the Cloud AI Companion API not enabled
