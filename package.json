@@ -578,9 +578,7 @@
     "jsdom": {
       "undici": "^7.29.0"
     },
-    "node-gyp": {
-      "undici": "^6.28.0"
-    },
+    "node-gyp": "^13.2.0",
     "concurrently": {
       "shell-quote": "^1.9.0"
     },
