@@ -29,7 +29,7 @@ jobs:
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build and publish native amd64 image
         run: |
-          docker buildx build --platform linux/amd64 --tag "$IMAGE" \
+          docker buildx build --platform linux/amd64 --target runner-base --tag "$IMAGE" \
             --label "org.opencontainers.image.revision=$TARGET" \
             --label "org.opencontainers.image.source=https://github.com/ragnar-claude/omniroute-upstream" \
             --metadata-file /tmp/omniroute-build.json --push .
