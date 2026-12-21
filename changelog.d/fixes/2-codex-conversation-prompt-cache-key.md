@@ -1,0 +1,1 @@
+- **fix(codex):** Keyless Chat Completions clients now get a per-conversation Codex `prompt_cache_key` instead of the account-wide workspace id, so repeated prompt prefixes hit the cache ([#2](https://github.com/ragnar-claude/omniroute-upstream/pull/2)).
