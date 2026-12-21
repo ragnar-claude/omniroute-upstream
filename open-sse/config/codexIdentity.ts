@@ -232,6 +232,34 @@ export function resolveCodexThreadScopedPromptCacheKey(
   return derived === identity.threadId ? identity.threadId : null;
 }
 
+/**
+ * Request-local providerSpecificData marker carrying the conversation-scoped fallback
+ * `prompt_cache_key` for a client that sent no session of its own (chatCore derives it from
+ * the request's session-affinity key). Never persisted on the connection.
+ */
+export const CODEX_PROMPT_CACHE_SESSION_MARKER = "_omnirouteCodexPromptCacheSession";
+const CODEX_PROMPT_CACHE_SEED_PREFIX = "omniroute:codex-prompt-cache:v1:";
+
+/**
+ * A stable, content-free UUID for one client conversation, used as the Codex
+ * `prompt_cache_key` when the client supplied none. Without it every keyless conversation on
+ * an account shared the account-wide workspaceId key, so the backend spread them across cache
+ * machines and repeated prefixes missed (#1643). Same session key → same UUID.
+ *
+ * `scope` (the OmniRoute API key id) keeps two callers whose conversations happen to share a
+ * session key (e.g. the same opening message) on separate cache keys.
+ */
+export function deriveCodexPromptCacheSessionId(
+  sessionKey: unknown,
+  scope?: unknown
+): string | null {
+  const key = nonEmptyString(sessionKey);
+  if (!key) return null;
+  const scopeKey = nonEmptyString(scope);
+  const seed = scopeKey ? `apikey:${scopeKey}:${key}` : key;
+  return deriveStableUUIDv4(`${CODEX_PROMPT_CACHE_SEED_PREFIX}${seed}`);
+}
+
 export function getCodexInstallationId(
   providerSpecificData?: Record<string, unknown> | null,
   accountKey?: string | null
