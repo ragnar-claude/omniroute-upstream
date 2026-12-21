@@ -32,6 +32,7 @@ import {
   applyCodexClientIdentityHeaders,
   applyCodexClientMetadata,
   applyCodexOriginalIdentityHeaders,
+  CODEX_PROMPT_CACHE_SESSION_MARKER,
   type CodexClientIdentity,
   getCodexClientSessionId,
   resolveCodexThreadScopedPromptCacheKey,
@@ -819,6 +820,22 @@ function normalizeCodexWsHeaders(headers: Record<string, string>): Record<string
   return result;
 }
 
+/** The conversation-scoped fallback prompt_cache_key chatCore attached for this request. */
+function getDerivedPromptCacheSessionId(
+  credentials: ProviderCredentials | null | undefined
+): string | null {
+  return normalizeCodexSessionId(
+    credentials?.providerSpecificData?.[CODEX_PROMPT_CACHE_SESSION_MARKER]
+  );
+}
+
+function hasCodexBodySessionId(record: Record<string, unknown> | null): boolean {
+  return (
+    normalizeCodexSessionId(record?.session_id) !== null ||
+    normalizeCodexSessionId(record?.conversation_id) !== null
+  );
+}
+
 /**
  * Codex Executor - handles OpenAI Codex API (Responses API format)
  * Automatically injects default instructions if missing.
@@ -1271,7 +1288,11 @@ export class CodexExecutor extends BaseExecutor {
     const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
     const cacheKey = normalizeCodexSessionId(record?.prompt_cache_key);
     const workspace = normalizeCodexSessionId(credentials?.providerSpecificData?.workspaceId);
-    return cacheKey && cacheKey !== workspace ? cacheKey : null;
+    if (cacheKey && cacheKey !== workspace) return cacheKey;
+    // A client with no session of its own: present the same per-conversation id that
+    // getPromptCacheSessionId sends as prompt_cache_key, as the official client does.
+    if (cacheKey || hasCodexBodySessionId(record)) return null;
+    return getDerivedPromptCacheSessionId(credentials);
   }
 
   /**
@@ -1295,6 +1316,12 @@ export class CodexExecutor extends BaseExecutor {
     if (normalizedSessionId) {
       return normalizedSessionId;
     }
+    // Then the conversation-scoped key chatCore derived for a keyless client (Chat
+    // Completions callers such as Hermes agents send no session id). The account-wide
+    // workspaceId below put every such conversation on one key, and their repeated
+    // prefixes mostly missed the cache.
+    const derived = getDerivedPromptCacheSessionId(credentials);
+    if (derived) return derived;
     // Fall back to workspaceId (account-wide) — better than nothing
     return normalizeCodexSessionId(credentials?.providerSpecificData?.workspaceId) || null;
   }

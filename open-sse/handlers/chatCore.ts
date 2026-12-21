@@ -2507,6 +2507,7 @@ async function handleChatCoreInner({
           ccSessionId,
           modelInfo,
           requestBody: body,
+          promptCacheSessionKey: sessionAffinityKey || conversationId,
         }),
         reasoningRuleDirective
       ),

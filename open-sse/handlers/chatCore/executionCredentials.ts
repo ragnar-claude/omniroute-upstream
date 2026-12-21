@@ -11,6 +11,10 @@
 
 import { getKimiCodeStaticThinkingPolicy } from "../../config/providers/registry/kimi/coding/runtime.ts";
 import { FORMATS } from "../../translator/formats.ts";
+import {
+  CODEX_PROMPT_CACHE_SESSION_MARKER,
+  deriveCodexPromptCacheSessionId,
+} from "../../config/codexIdentity.ts";
 
 type CredentialsLike =
   | {
@@ -118,6 +122,8 @@ export function resolveExecutionCredentials(opts: {
   ccSessionId: string | null;
   modelInfo?: Record<string, unknown> | null;
   requestBody?: Record<string, unknown>;
+  /** The request's conversation key (session affinity, else tracked conversation id). */
+  promptCacheSessionKey?: string | null;
 }): ResolvedExecutionCredentials {
   const {
     credentials,
@@ -128,6 +134,7 @@ export function resolveExecutionCredentials(opts: {
     ccSessionId,
     modelInfo,
     requestBody,
+    promptCacheSessionKey,
   } = opts;
 
   const nextCredentials = nativeCodexPassthrough
@@ -208,6 +215,14 @@ export function resolveExecutionCredentials(opts: {
   // Request-local resolved catalog metadata; never persist this on the connection.
   const codexThinking = buildCodexThinkingMetadata(provider, modelInfo, requestBody);
   if (codexThinking) providerSpecificData._omnirouteCodexThinking = codexThinking;
+  // Request-local: the Codex executor uses this as prompt_cache_key only when the client sent
+  // no key or session of its own (instead of the account-wide workspaceId).
+  if (provider === "codex") {
+    const promptCacheSession = deriveCodexPromptCacheSessionId(promptCacheSessionKey);
+    if (promptCacheSession) {
+      providerSpecificData[CODEX_PROMPT_CACHE_SESSION_MARKER] = promptCacheSession;
+    }
+  }
   const withApiType = {
     ...nextCredentials,
     providerSpecificData,
