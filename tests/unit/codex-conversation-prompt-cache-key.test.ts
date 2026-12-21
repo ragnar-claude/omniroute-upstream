@@ -163,6 +163,46 @@ test("derived key is a stable, content-free UUID per conversation", () => {
   assert.equal(deriveCodexPromptCacheSessionId(null), null);
 });
 
+test("derived key is scoped per API key: same conversation key, different callers differ", () => {
+  const sessionKey = "input:sha256:abc";
+  const a = deriveCodexPromptCacheSessionId(sessionKey, "key-employee-a");
+  const b = deriveCodexPromptCacheSessionId(sessionKey, "key-employee-b");
+  assert.ok(a && b);
+  assert.notEqual(a, b);
+  assert.equal(a, deriveCodexPromptCacheSessionId(sessionKey, "key-employee-a"));
+  assert.notEqual(a, deriveCodexPromptCacheSessionId(sessionKey));
+  // No API key (local/unauthenticated caller) keeps the unscoped key.
+  assert.equal(
+    deriveCodexPromptCacheSessionId(sessionKey, null),
+    deriveCodexPromptCacheSessionId(sessionKey)
+  );
+});
+
+test("execution credentials scope the derived key by the caller's API key", () => {
+  const chat = chatBody("Wake 101: check the disk", 0);
+  const sessionKey = extractSessionAffinityKey(chat);
+  const scoped = (apiKeyId: string | null) =>
+    (
+      resolveExecutionCredentials({
+        credentials: {
+          accessToken: "codex-token",
+          connectionId: "conn-a",
+          providerSpecificData: { workspaceId: WORKSPACE },
+        },
+        nativeCodexPassthrough: false,
+        endpointPath: "/v1/chat/completions",
+        targetFormat: FORMATS.OPENAI_RESPONSES,
+        provider: "codex",
+        ccSessionId: null,
+        promptCacheSessionKey: sessionKey,
+        promptCacheScope: apiKeyId,
+      }) as { providerSpecificData: Record<string, unknown> }
+    ).providerSpecificData[CODEX_PROMPT_CACHE_SESSION_MARKER];
+  assert.equal(scoped("key-a"), deriveCodexPromptCacheSessionId(sessionKey, "key-a"));
+  assert.notEqual(scoped("key-a"), scoped("key-b"));
+  assert.equal(scoped(null), deriveCodexPromptCacheSessionId(sessionKey));
+});
+
 test("execution credentials carry the derived key for codex only", () => {
   const chat = chatBody("Wake 101: check the disk", 0);
   const codex = credentialsFor(chat);

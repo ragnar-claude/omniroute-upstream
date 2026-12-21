@@ -245,10 +245,19 @@ const CODEX_PROMPT_CACHE_SEED_PREFIX = "omniroute:codex-prompt-cache:v1:";
  * `prompt_cache_key` when the client supplied none. Without it every keyless conversation on
  * an account shared the account-wide workspaceId key, so the backend spread them across cache
  * machines and repeated prefixes missed (#1643). Same session key → same UUID.
+ *
+ * `scope` (the OmniRoute API key id) keeps two callers whose conversations happen to share a
+ * session key (e.g. the same opening message) on separate cache keys.
  */
-export function deriveCodexPromptCacheSessionId(sessionKey: unknown): string | null {
+export function deriveCodexPromptCacheSessionId(
+  sessionKey: unknown,
+  scope?: unknown
+): string | null {
   const key = nonEmptyString(sessionKey);
-  return key ? deriveStableUUIDv4(`${CODEX_PROMPT_CACHE_SEED_PREFIX}${key}`) : null;
+  if (!key) return null;
+  const scopeKey = nonEmptyString(scope);
+  const seed = scopeKey ? `apikey:${scopeKey}:${key}` : key;
+  return deriveStableUUIDv4(`${CODEX_PROMPT_CACHE_SEED_PREFIX}${seed}`);
 }
 
 export function getCodexInstallationId(
