@@ -1,0 +1,1 @@
+- **fix(codex):** A translated Chat Completions client's system prompt now goes to Codex as the leading `developer` input item instead of `instructions`, so it is part of the cached prompt prefix instead of being re-sent as uncached input on every turn ([#3](https://github.com/ragnar-claude/omniroute-upstream/pull/3)).

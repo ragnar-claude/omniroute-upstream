@@ -161,7 +161,16 @@ export function openaiToOpenAIResponsesRequest(
 
   const input = result.input as JsonRecord[];
 
-  // Extract first system message as instructions
+  // Codex leaves `instructions` out of the cached prompt prefix, so hoisting a Chat
+  // client's system prompt there re-billed the whole prompt as uncached input on every
+  // turn (live on Three, Dec 22: each gpt-6.2-sol turn cached exactly the previous
+  // prompt minus the system prompt, 8-19k tokens per call, while Claude turns of the
+  // same conversations cached ~90%). For Codex the first system message stays first in
+  // `input` as a developer message, the same shape native Codex clients send, and the
+  // executor supplies its neutral `instructions`. Other Responses targets are unchanged.
+  const systemPromptAsDeveloperInput = credentialRecord._provider === "codex";
+
+  // Extract first system message as instructions (Codex: as the leading developer input)
   let hasSystemMessage = false;
   const messages = toArray(root.messages);
 
@@ -176,8 +185,16 @@ export function openaiToOpenAIResponsesRequest(
         // send that shape. Reading only the string case turned the entire
         // system prompt into "" — accepted upstream, so the model answered
         // with no instructions at all and nothing in the response said so.
-        result.instructions = buildInstructionsText(msg.content);
         hasSystemMessage = true;
+        if (systemPromptAsDeveloperInput) {
+          input.push({
+            type: "message",
+            role: "developer",
+            content: buildResponsesTextParts(msg.content),
+          });
+          continue;
+        }
+        result.instructions = buildInstructionsText(msg.content);
         continue;
       }
       // Mid-conversation system/developer turns (e.g. harness-injected reminders
@@ -444,8 +461,8 @@ export function openaiToOpenAIResponsesRequest(
   }
   result.input = pairedInput;
 
-  // If no system message, keep empty instructions
-  if (!hasSystemMessage) {
+  // If no system message (or Codex took it as developer input), keep empty instructions
+  if (!hasSystemMessage || systemPromptAsDeveloperInput) {
     result.instructions = "";
   }
 
